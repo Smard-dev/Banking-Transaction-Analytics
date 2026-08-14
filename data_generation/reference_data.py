@@ -25,6 +25,12 @@ class ReferenceDataReader:
         )
         return self.cursor.fetchall()
 
+    def __enter__(self):
+        return self  # چیزی که بعد از "as" برمی‌گرده
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()  # این همیشه اجرا می‌شه، حتی اگه بلوک with خ
+
     def close(self):
         self.cursor.close()
         self.connection.close()
