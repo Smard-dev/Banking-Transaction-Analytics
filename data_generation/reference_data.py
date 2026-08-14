@@ -25,6 +25,12 @@ class ReferenceDataReader:
         )
         return self.cursor.fetchall()
 
+    def get_users(self):
+        self.cursor.execute(
+            "SELECT * FROM users"
+        )
+        return self.cursor.fetchall()
+
     def __enter__(self):
         return self  # چیزی که بعد از "as" برمی‌گرده
 
