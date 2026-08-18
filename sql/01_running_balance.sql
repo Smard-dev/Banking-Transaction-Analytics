@@ -1,63 +1,31 @@
-WITH transaction_balances AS (
+WITH signed AS (
     SELECT
-        accounts.account_id,
-        transactions.transaction_id,
-        transactions.amount,
-        transactions.transaction_type_id,
-        transaction_date,
-
-        balance
-        + SUM(
-            CASE
-                WHEN transaction_type_id = 1
-                    THEN amount
-                WHEN transaction_type_id = 2
-                    THEN -amount
-            END
-        ) OVER (
-            PARTITION BY accounts.account_id
-            ORDER BY transaction_date
-        ) AS balance_before_transaction
-
-    FROM transactions
-    INNER JOIN accounts
-        ON transactions.account_id = accounts.account_id
+        t.transaction_id,
+        t.account_id,
+        t.amount,
+        t.transaction_type_id,
+        t.transaction_date,
+        CASE WHEN tt.type_name = 'CREDIT' THEN t.amount ELSE -t.amount END AS effect
+    FROM transactions t
+    JOIN transaction_type tt ON tt.transaction_type_id = t.transaction_type_id
+),
+computed AS (
+    SELECT
+        s.*,
+        SUM(effect) OVER (
+            PARTITION BY account_id
+            ORDER BY transaction_date, transaction_id
+        ) AS running_from_zero,
+        SUM(effect) OVER (PARTITION BY account_id) AS total_effect
+    FROM signed s
 )
-
 SELECT
-    account_id,
-    transaction_id,
-    amount,
-    transaction_type_id,
-    transaction_date,
-    balance_before_transaction,
-
-    LAST_VALUE(balance_before_transaction) OVER (
-        PARTITION BY account_id
-        ORDER BY transaction_date
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS opening_balance,
-
-    LAST_VALUE(balance_before_transaction) OVER (
-        PARTITION BY account_id
-        ORDER BY transaction_date
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    )
-    +
-    SUM(
-        CASE
-            WHEN transaction_type_id = 1
-                THEN -amount
-            WHEN transaction_type_id = 2
-                THEN amount
-        END
-    ) OVER (
-        PARTITION BY account_id
-        ORDER BY transaction_date
-    ) AS running_balance
-
-FROM transaction_balances
-
-ORDER BY
-    account_id,
-    transaction_date;
+    c.account_id,
+    c.transaction_id,
+    c.amount,
+    c.transaction_type_id,
+    c.transaction_date,
+    a.balance - c.total_effect + c.running_from_zero AS running_balance
+FROM computed c
+JOIN accounts a ON a.account_id = c.account_id
+ORDER BY c.account_id, c.transaction_date, c.transaction_id;
